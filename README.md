@@ -4,44 +4,7 @@ A Byzantine- and data-poisoning-resilient Federated Learning (FL) framework on n
 
 ---
 
-## Proposed Architecture
 
-```mermaid
-flowchart TB
-    subgraph CLIENTS["1. Clients (10 Non-IID CIFAR-10 Nodes)"]
-        C_TR["Local Training\nResNet-style CIFAR10CNN\n(3 epochs, Cosine LR, BN sync)"]
-        C_AT["Optional Threat Simulation\nByzantine (-10x delta) /\nLabel Flip (50%)"]
-        C_TR --> C_AT
-    end
-
-    subgraph PQC_TX["2. Client-Side Post-Quantum Security"]
-        KEM_E["ML-KEM-768 Encapsulate\nFresh 32B secret per update"]
-        KDF_E["HKDF-SHA256 + AES-256-GCM\nAAD = client_id || round_num"]
-        DSA_S["ML-DSA-65 Sign\nBound payload (ID, round, KEM CT, nonce, CT)"]
-        KEM_E --> KDF_E --> DSA_S
-    end
-
-    subgraph PQC_RX["3. Server-Side Fail-Fast Verification & Decryption"]
-        DSA_V["Verify ML-DSA-65 Signature First\n(Drop forged/replayed packets)"]
-        KEM_D["ML-KEM-768 Decapsulate ->\nHKDF-SHA256 -> AES-256-GCM Decrypt"]
-        DSA_V --> KEM_D
-    end
-
-    subgraph OPTIGRAD["4. OptiGradTrust v4 Defense Layer"]
-        PRE["Pre-Aggregation (r >= 5)\nNormalize Trust Weights &\nTrust-Gated Trim (z > 1.25 & gap > 0.05, <=40%)"]
-        AGG["Trust-Weighted FedAvg\n(Baselines: Multi-Krum, Manhattan L1)"]
-        SIG["Post-Agg Multi-Signal Scoring\nCosine + Self-Norm Baseline +\nRotating Class-Wise Loss"]
-        GATE["Universal Sign Consistency Gate\n(vs. coordinate-wise median)"]
-        SHARP["Score Sharpening (x^2.5) &\nVariance-Aware Adaptive EMA"]
-        PRE --> AGG --> SIG --> GATE --> SHARP
-    end
-
-    GLOBAL["5. Global Model Update & Evaluation\nglobal += aggregated_update (incl. BN buffers)\nTest Accuracy + Atomic Checkpoints"]
-
-    CLIENTS --> PQC_TX --> PQC_RX --> OPTIGRAD --> GLOBAL
-    GLOBAL -. "Next Round Broadcast" .-> CLIENTS
-    SHARP -. "Updated Trust & Norm History" .-> PRE
-```
 
 For a full layer-by-layer walkthrough of every module, formula, and PQC primitive, see [Architecture.md](file:///c:/Users/chanikya/Desktop/btp/Architecture.md) and [pqc_architecture.md](file:///c:/Users/chanikya/Desktop/btp/pqc_architecture.md).
 
