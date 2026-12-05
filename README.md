@@ -5,6 +5,7 @@ A Byzantine- and data-poisoning-resilient Federated Learning (FL) framework on n
 ---
 
 
+<img width="1024" height="1024" alt="image" src="https://github.com/user-attachments/assets/d4195561-17ad-4381-a3f0-71f266538ffc" />
 
 For a full layer-by-layer walkthrough of every module, formula, and PQC primitive, see [Architecture.md](file:///c:/Users/chanikya/Desktop/btp/Architecture.md) and [pqc_architecture.md](file:///c:/Users/chanikya/Desktop/btp/pqc_architecture.md).
 
