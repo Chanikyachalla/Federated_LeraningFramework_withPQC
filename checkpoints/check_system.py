@@ -116,12 +116,13 @@ def check_framework_files():
         'config.py',
         'model.py',
         'dataset.py',
-        'pqc.py',
-        'attacks.py',
-        'defenses.py',
+        'Experiments/pqc.py',
+        'Experiments/attacks.py',
+        'Experiments/defenses.py',
+        'Experiments/OptiGradeTrust.py',
         'federated_learning.py',
-        'metrics.py',
-        'experiments.py'
+        'Experiments/metrics.py',
+        'Experiments/experiments.py'
     ]
     
     all_exist = True
@@ -162,15 +163,15 @@ def test_imports():
         print("✓")
         
         print("  Importing PQC...", end=" ")
-        from pqc import PostQuantumCrypto
+        from Experiments.pqc import PostQuantumCrypto
         print("✓")
         
         print("  Importing attacks...", end=" ")
-        from attacks import AttackManager
+        from Experiments.attacks import AttackManager
         print("✓")
         
         print("  Importing defenses...", end=" ")
-        from defenses import create_defense
+        from Experiments.defenses import create_defense
         print("✓")
         
         print("  Importing federated learning...", end=" ")
@@ -178,7 +179,7 @@ def test_imports():
         print("✓")
         
         print("  Importing experiments...", end=" ")
-        from experiments import ExperimentRunner
+        from Experiments.experiments import ExperimentRunner
         print("✓")
         
         print("  ✓ All imports successful")
@@ -217,7 +218,7 @@ def test_pqc():
     """Test PQC functionality"""
     print("\n✓ Testing PQC...")
     try:
-        from pqc import PostQuantumCrypto, serialize_update, deserialize_update
+        from Experiments.pqc import PostQuantumCrypto, serialize_update, deserialize_update
         import torch
         
         print("  Creating PQC handler...", end=" ")
@@ -262,7 +263,7 @@ def run_mini_experiment():
         from model import create_model
         from dataset import get_cifar10_dataset
         from federated_learning import FLClient, FLServer, FederatedLearner
-        from attacks import AttackManager
+        from Experiments.attacks import AttackManager
         
         # Minimal setup
         NUM_CLIENTS_MINI = 2

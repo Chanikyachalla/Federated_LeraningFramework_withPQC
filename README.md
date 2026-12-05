@@ -1,493 +1,147 @@
-# Post-Quantum Secure Federated Learning Framework
+# Post-Quantum Secure Federated Learning with OptiGradTrust v4
 
-A comprehensive federated learning framework with support for Byzantine and data poisoning attack detection, post-quantum cryptography, and multiple defense mechanisms.
+A Byzantine- and data-poisoning-resilient Federated Learning (FL) framework on non-IID CIFAR-10, secured end-to-end with **NIST-standardized Post-Quantum Cryptography (ML-KEM-768 + ML-DSA-65)** and defended by **OptiGradTrust v4**.
 
-## Features
+---
 
-### Core Federated Learning
-- **FedAvg Algorithm**: Standard federated averaging
-- **CNN Model**: ResNet-style architecture for CIFAR-10 classification
-- **Non-IID Data Distribution**: Dirichlet distribution (α=0.5) for realistic heterogeneous data
-- **Multi-Client Setup**: Supports 10 clients with local training
+## Proposed Architecture
 
-### Security Features
-- **Post-Quantum Cryptography**:
-  - ML-KEM-768 (Kyber) for key encapsulation
-  - ML-DSA-65 (Dilithium) for digital signatures
-  - AES-256-GCM symmetric encryption for confidentiality and integrity
-  - HKDF-SHA256 for key derivation
-  - Secure update communication
+```mermaid
+flowchart TB
+    subgraph CLIENTS["1. Clients (10 Non-IID CIFAR-10 Nodes)"]
+        C_TR["Local Training\nResNet-style CIFAR10CNN\n(3 epochs, Cosine LR, BN sync)"]
+        C_AT["Optional Threat Simulation\nByzantine (-10x delta) /\nLabel Flip (50%)"]
+        C_TR --> C_AT
+    end
 
-- **Attack Detection & Defense**:
-  - Byzantine Model Poisoning (configurable scale)
-  - Data Poisoning via label flipping
-  - Krum Defense (Byzantine-resilient aggregation)
-  - Manhattan Distance Defense (Outlier detection)
+    subgraph PQC_TX["2. Client-Side Post-Quantum Security"]
+        KEM_E["ML-KEM-768 Encapsulate\nFresh 32B secret per update"]
+        KDF_E["HKDF-SHA256 + AES-256-GCM\nAAD = client_id || round_num"]
+        DSA_S["ML-DSA-65 Sign\nBound payload (ID, round, KEM CT, nonce, CT)"]
+        KEM_E --> KDF_E --> DSA_S
+    end
 
-### Evaluation
-- Comprehensive metrics tracking
-- Training loss monitoring
-- Test accuracy evaluation
-- Attack success rate measurement
-- Timing analysis for cryptographic operations
-- Communication overhead tracking
+    subgraph PQC_RX["3. Server-Side Fail-Fast Verification & Decryption"]
+        DSA_V["Verify ML-DSA-65 Signature First\n(Drop forged/replayed packets)"]
+        KEM_D["ML-KEM-768 Decapsulate ->\nHKDF-SHA256 -> AES-256-GCM Decrypt"]
+        DSA_V --> KEM_D
+    end
 
-## Installation
+    subgraph OPTIGRAD["4. OptiGradTrust v4 Defense Layer"]
+        PRE["Pre-Aggregation (r >= 5)\nNormalize Trust Weights &\nTrust-Gated Trim (z > 1.25 & gap > 0.05, <=40%)"]
+        AGG["Trust-Weighted FedAvg\n(Baselines: Multi-Krum, Manhattan L1)"]
+        SIG["Post-Agg Multi-Signal Scoring\nCosine + Self-Norm Baseline +\nRotating Class-Wise Loss"]
+        GATE["Universal Sign Consistency Gate\n(vs. coordinate-wise median)"]
+        SHARP["Score Sharpening (x^2.5) &\nVariance-Aware Adaptive EMA"]
+        PRE --> AGG --> SIG --> GATE --> SHARP
+    end
 
-### 1. Clone or Download the Repository
-```bash
-cd btp
+    GLOBAL["5. Global Model Update & Evaluation\nglobal += aggregated_update (incl. BN buffers)\nTest Accuracy + Atomic Checkpoints"]
+
+    CLIENTS --> PQC_TX --> PQC_RX --> OPTIGRAD --> GLOBAL
+    GLOBAL -. "Next Round Broadcast" .-> CLIENTS
+    SHARP -. "Updated Trust & Norm History" .-> PRE
 ```
 
-### 2. Install Dependencies
+For a full layer-by-layer walkthrough of every module, formula, and PQC primitive, see [Architecture.md](file:///c:/Users/chanikya/Desktop/btp/Architecture.md) and [pqc_architecture.md](file:///c:/Users/chanikya/Desktop/btp/pqc_architecture.md).
 
-#### Basic Requirements
-```bash
-pip install torch torchvision torchaudio
-pip install numpy matplotlib scipy
+---
+
+## Key Features
+
+- **Federated Learning Core**: ResNet-style 4-block `CIFAR10CNN` ([model.py](file:///c:/Users/chanikya/Desktop/btp/model.py)) with full `state_dict` synchronization (parameters + BatchNorm buffers) across 10 clients partitioned via Dirichlet non-IID ($\alpha = 1.0$).
+- **4-Layer Post-Quantum Security** ([Experiments/pqc.py](file:///c:/Users/chanikya/Desktop/btp/Experiments/pqc.py)):
+  - **ML-KEM-768 (FIPS 203)** for per-update forward-secret key exchange
+  - **HKDF-SHA256** domain-separated key derivation
+  - **AES-256-GCM** authenticated encryption with `AAD = client_id || round_num`
+  - **ML-DSA-65 (FIPS 204)** fail-fast signature verification over the bound payload
+- **OptiGradTrust v4 Defense** ([Experiments/OptiGradeTrust.py](file:///c:/Users/chanikya/Desktop/btp/Experiments/OptiGradeTrust.py)):
+  - Combines cosine alignment, **self-referential norm baselines**, rotating stratified **per-class loss spike detection**, a **universal sign consistency gate**, **monotonic score sharpening ($x^{2.5}$)**, **variance-aware adaptive EMA**, and **trust-gated statistical outlier trimming**.
+- **Evaluation & Crash Recovery**: Per-round live JSON metrics, automated PNG plots, atomic checkpoints every 5 rounds, and paired multi-seed statistical testing (`Exp 15`).
+
+---
+
+## Project Structure
+
+```
+btp/
+├── basecode.py                        # CLI entry point (Experiments 1-15)
+├── config.py                          # Hyperparameters & experiment definitions
+├── dataset.py                         # CIFAR-10 loader & Dirichlet non-IID split
+├── model.py                           # 4-block ResNet-style CIFAR10CNN
+├── federated_learning.py              # FLClient, FLServer, FederatedLearner
+├── requirements.txt                   # Python dependencies
+├── Architecture.md                    # Layer-by-layer architecture & OptiGradTrust v4 guide
+├── pqc_architecture.md                # Deep-dive on the PQC pipeline
+├── Experiments/
+│   ├── OptiGradeTrust.py              # OptiGradTrust v4 trust scoring & trimming
+│   ├── pqc.py                         # ML-KEM-768, HKDF, AES-256-GCM, ML-DSA-65
+│   ├── pqc_simulation.py              # Standalone 7-attack PQC verification script
+│   ├── defenses.py                    # FedAvg, Multi-Krum, Manhattan Distance
+│   ├── attacks.py                     # Byzantine (-10x) & Label-Flip (50%) attacks
+│   ├── metrics.py                     # Metrics tracking & plotting
+│   ├── experiments.py                 # Single-run suite (Exp 1-14)
+│   └── experiments_multiseed.py       # Paired multi-seed evaluation (Exp 15)
+└── checkpoints/
+    ├── checkpoint.py                  # Atomic crash-recovery CheckpointManager
+    └── check_system.py                # Environment & dependency validator
 ```
 
-#### Post-Quantum Cryptography (Optional)
-For ML-KEM and ML-DSA support:
-```bash
-pip install liboqs-python
-```
+---
 
-If `liboqs-python` is not available, the framework will use mock implementations for testing.
+## Setup
 
-#### Complete Installation
+### 1. Install Dependencies
 ```bash
 pip install -r requirements.txt
 ```
+> **Note**: `liboqs-python` enables real NIST ML-KEM-768 / ML-DSA-65 operations. If unavailable, `pqc.py` falls back to mock PQC mode for simulation/testing.
 
-### 3. Download the CIFAR-10 Dataset
-The experiments require the CIFAR-10 data files to be present in the data directory before you run anything.
+### 2. Prepare CIFAR-10 Dataset
+Place the CIFAR-10 files under `data/` (`data/cifar-10-batches-py/`) or download from the [shared Google Drive](https://drive.google.com/drive/folders/1064Nd8Zphyu7dZmtOT8sntz7HV4I_ja8?usp=sharing) (otherwise `torchvision` downloads automatically on first run).
 
-- Download the required dataset files from the shared Google Drive link and place them in the data folder.
-- If the files are provided as an archive, extract them so the expected folder structure is available under data/.
-- Typical expected contents are:
-  - data/cifar-10-batches-py/
-  - data/cifar-10-python.tar.gz (if your setup uses the archive version)
-
-If you are sharing this project with teammates, make sure they download and extract the dataset into the same data directory before running the experiments.
-
-
-#### Google Drive: https://drive.google.com/drive/folders/1064Nd8Zphyu7dZmtOT8sntz7HV4I_ja8?usp=sharing
-
-### 4. Project Structure
+### 3. Validate Environment (Optional)
+```bash
+python -m checkpoints.check_system
+python -m Experiments.pqc_simulation
 ```
-btp/
-├── basecode.py                  # Main entry point
-├── config.py                    # Configuration settings
-├── model.py                     # CNN architecture
-├── dataset.py                   # CIFAR-10 data loading
-├── pqc.py                       # Post-quantum cryptography
-├── attacks.py                   # Attack implementations
-├── defenses.py                  # Defense mechanisms
-├── federated_learning.py        # FL framework
-├── metrics.py                   # Evaluation metrics
-├── experiments.py               # Experiment runners
-├── requirements.txt             # Dependencies
-└── README.md                    # This file
-```
+
+---
 
 ## Usage
 
-### 1. Run Single Experiment
 ```bash
-# Experiment 1: Clean FL + FedAvg
-python basecode.py --experiment 1
-
-# Experiment 2: Byzantine Attack + FedAvg
-python basecode.py --experiment 2
-
-# Experiment 3: Byzantine Attack + Krum
-python basecode.py --experiment 3
-
-# Experiment 4: Data Poisoning + FedAvg
-python basecode.py --experiment 4
-
-# Experiment 5: Data Poisoning + Krum
-python basecode.py --experiment 5
-
-# Experiment 6: Byzantine Attack + PQC + FedAvg
-python basecode.py --experiment 6
-
-# Experiment 7: Byzantine Attack + PQC + Krum
-python basecode.py --experiment 7
-
-# Experiment 8: Byzantine Attack + Manhattan Distance
-python basecode.py --experiment 8
-
-# Experiment 9: Data Poisoning + Manhattan Distance
-python basecode.py --experiment 9
-
-# Experiment 10: Byzantine Attack + PQC + Manhattan Distance
-python basecode.py --experiment 10
-
-# Experiment 14: Data Poisoning + PQC + OptiGradTrust v4
+# Run a specific experiment (1 to 15)
 python basecode.py --experiment 14
 
-# Experiment 15: Multi-Seed Statistical Evaluation
-python basecode.py --experiment 15 --quick              # Quick smoke test (2 seeds, 2 rounds)
-python basecode.py --experiment 15                      # Full sweep (5 seeds, default 50 rounds)
-python basecode.py --experiment 15 --seeds 42 43 44 45 46 --rounds 50
-python basecode.py --experiment 15 --fresh              # Ignore previous checkpoints and rerun
-python experiments_multiseed.py --analyze              # Re-run analysis & plots on completed runs
-```
-
-### 2. Run All Experiments
-```bash
+# Run all 14 single-run experiments
 python basecode.py --all
+
+# Experiment 15: Multi-seed paired statistical evaluation (FedAvg vs OptiGradTrust v4)
+python basecode.py --experiment 15 --quick                     # Smoke test (2 seeds, 2 rounds)
+python basecode.py --experiment 15                             # Full sweep (5 seeds, 50 rounds)
+python basecode.py --experiment 15 --seeds 42 43 44 --rounds 50 --fresh
+python -m Experiments.experiments_multiseed --analyze          # Re-generate tables & plots
 ```
 
-### 3. Customize Experiments
-
-Edit `config.py` to modify:
-- Number of rounds, clients, local epochs
-- Batch size and learning rate
-- Byzantine attack parameters
-- Data poisoning ratio
-- PQC settings
-- Defense mechanisms
-
-Example:
-```python
-NUM_ROUNDS = 50              # Federated learning rounds
-LOCAL_EPOCHS = 3             # Local training epochs
-NUM_CLIENTS = 10             # Number of clients
-BYZANTINE_SCALE = 3.0        # Poisoning scale factor
-POISON_RATIO = 0.3           # Data poisoning ratio
-DEFENSE_METHOD = 'krum'      # 'fedavg', 'krum', or 'manhattan'
-```
-
-## Experiments
-
-### Experiment 1: Clean FL + FedAvg
-Baseline federated learning with standard FedAvg aggregation.
-
-**Expected Result**: Steady accuracy improvement, no attacks
-
-### Experiment 2: Byzantine Attack + FedAvg
-Federated learning with Byzantine model poisoning but no defense.
-
-**Expected Result**: Accuracy degradation due to malicious updates
-
-### Experiment 3: Byzantine Attack + Krum
-Byzantine attack with Krum defense mechanism.
-
-**Expected Result**: Improved robustness vs Exp 2
-
-### Experiment 4: Data Poisoning + FedAvg
-Data poisoning (label flipping) without defense.
-
-**Expected Result**: Slow convergence and lower accuracy
-
-### Experiment 5: Data Poisoning + Krum
-Data poisoning with Krum defense.
-
-**Expected Result**: Better accuracy than Exp 4
-
-### Experiment 6: Byzantine Attack + PQC + FedAvg
-Byzantine attack with ML-KEM encryption and ML-DSA signatures.
-
-**Expected Result**: Secure communication, but vulnerable to poisoning without robust defense
-
-### Experiment 7: Byzantine Attack + PQC + Krum
-Secure setup with Krum defense.
-
-**Expected Result**: Robust configuration against Byzantine attackers
-
-### Experiment 8: Byzantine Attack + Manhattan Distance
-Byzantine attack with Manhattan Distance defense mechanism.
-
-**Expected Result**: Improved robustness by outlier detection
-
-### Experiment 9: Data Poisoning + Manhattan Distance
-Data poisoning with Manhattan Distance defense.
-
-**Expected Result**: Better accuracy than Exp 4
-
-### Experiment 10: Byzantine Attack + PQC + Manhattan Distance
-Full secure setup with Manhattan Distance defense.
-
-**Expected Result**: Most robust configuration with full encryption
-
-### Experiment 11: Data Poisoning + PQC + Loss-Based Trust
-Evaluation of loss-based client trust scoring under data poisoning.
-
-### Experiment 12: Data Poisoning + PQC + Combined Trust (Cosine + Loss)
-Geometric mean combination of cosine similarity and loss degradation trust.
-
-### Experiment 13: Data Poisoning + PQC + OptiGradTrust (Sign Gate + Adaptive Alpha)
-Enhanced trust evaluation adding Sign Consistency Gate and Variance-Aware Adaptive Alpha.
-
-### Experiment 14: Data Poisoning + PQC + OptiGradTrust v4 (Sharpening + Trust-Gated Trim)
-Full OptiGradTrust v4 framework incorporating Score Sharpening, Self-Referential Norm baseline, and Trust-Gated Trimming.
-
-### Experiment 15: Multi-Seed Statistical Evaluation
-Rigorous statistical evaluation across multiple random seeds comparing **FedAvg** vs **OptiGradTrust v4** under identical initializations and data splits.
-
-- **Design**: 3 Scenarios (`clean`, `byzantine`, `labelflip`) × 2 Defenses (`fedavg`, `optigradtrust_v4`) × N Seeds (paired comparison).
-- **Attack Parameters**:
-  - `clean`: No attackers.
-  - `byzantine`: Sign-flip model poisoning (scale 10.0) on 3/10 clients.
-  - `labelflip`: 50% random label flipping on 3/10 clients.
-- **RNG Isolation**: Global seed sets model initialization and Dirichlet split; local `np.random.RandomState(seed)` ensures identical malicious client IDs and label flips between paired defense arms.
-- **Automated Outputs** (`results/exp15_multiseed/`):
-  - `summary_table.csv` / `summary_table.md`: Mean ± sample standard deviation (ddof=1) of final and last-5 round accuracy, plus min/max across seeds.
-  - `paired_comparison.csv` / `paired_comparison.md`: Paired differences (OptiGradTrust v4 minus FedAvg), 95% confidence intervals (Student's t), paired t-test p-value, Wilcoxon signed-rank p-value, Cohen's $d_z$ effect size, and win counts.
-  - Plots: `bar_chart.png` (accuracy with error bars), `accuracy_curves.png` (mean round-by-round trajectory with ±1 std ribbon), and `paired_diff.png` (per-seed accuracy delta).
-  - `results.json`: Full serialized numerical data and metadata.
-- **Checkpointing**: Every run uses unique run names `Exp15_<scenario>_<defense>_seed<seed>`, supporting safe checkpoint recovery and `--fresh` overrides.
-
-**Commands**:
-```bash
-# Smoke test (2 seeds, 2 rounds)
-python basecode.py --experiment 15 --quick
-
-# Full evaluation (5 seeds: 42, 43, 44, 45, 46; 50 rounds)
-python basecode.py --experiment 15
-
-# Custom seeds and rounds
-python basecode.py --experiment 15 --seeds 101 102 103 --rounds 30
-
-# Re-run analysis & plots anytime on completed runs
-python experiments_multiseed.py --analyze
-```
-
-## Output
-
-### Results Directory
-```
-results/
-├── Exp1_Clean_FL_summary.json
-├── Exp1_Clean_FL_metrics.pkl
-├── Exp1_Clean_FL_accuracy.png
-├── Exp1_Clean_FL_loss.png
-├── Exp1_Clean_FL_agg_time.png
-├── Exp1_Clean_FL_updates.png
-├── ... (for each experiment)
-└── comparison_accuracy.png
-```
-
-### Metrics Tracked
-- **Training Loss**: Average local training loss per round
-- **Test Accuracy**: Global model accuracy on test set
-- **Test Loss**: Global model loss on test set
-- **Aggregation Time**: Time to aggregate updates
-- **Encryption Time**: PQC encryption time (if enabled)
-- **Decryption Time**: PQC decryption time (if enabled)
-- **Signature Verification Time**: ML-DSA verification time
-- **Valid/Invalid Updates**: Count of accepted/rejected updates
-- **Suspicious Clients**: Krum/Manhattan Distance rejected/outlier count
-
-## Configuration
-
-### Key Parameters in `config.py`
-
-#### Federated Learning
-```python
-NUM_ROUNDS = 50              # Total rounds
-LOCAL_EPOCHS = 4             # Local training epochs per client
-NUM_CLIENTS = 10             # Number of clients
-BATCH_SIZE = 128             # Local batch size
-LEARNING_RATE = 0.1          # SGD learning rate
-```
-
-#### Dataset
-```python
-DIRICHLET_ALPHA = 0.5        # Non-IID parameter (lower = more non-IID)
-NUM_CLASSES = 10             # CIFAR-10 classes
-```
-
-#### Attacks
-```python
-BYZANTINE_SCALE = 3.0        # Poisoning multiplier
-POISON_RATIO = 0.3           # Fraction of data to poison (0-1)
-BYZANTINE_CLIENTS = 1        # Number of Byzantine clients
-```
-
-#### PQC
-```python
-PQC_ENABLED = True
-ML_KEM_VARIANT = 'ML-KEM-768'
-ML_DSA_VARIANT = 'ML-DSA-65'
-SIGN_MESSAGE = True
-ENCRYPT_MESSAGE = True
-```
-
-#### Defense
-```python
-DEFENSE_METHOD = 'fedavg'    # 'fedavg', 'krum', or 'manhattan'
-KRUM_NUM_BYZANTINE = 1       # Expected number of Byzantine clients (f)
-KRUM_MULTI_K = 5             # Number of updates to select in Multi-Krum (m)
-MANHATTAN_DISTANCE_THRESHOLD = 0.5
-MANHATTAN_DISTANCE_DEVIATION_FACTOR = 2.0
-```
-
-## Architecture Overview
-
-```
-┌─────────────────────────────────────┐
-│         Global Model (Server)       │
-└────────────────┬────────────────────┘
-                 │
-         ┌───────┼───────┐
-         │       │       │
-    ┌────v─┐ ┌──v───┐ ┌─v────┐
-    │Client│ │Client│ │Client│  ...
-    │  1   │ │  2   │ │  3   │
-    └────┬─┘ └──┬───┘ └─┬────┘
-         │      │       │
-    ┌────v──────v───────v────┐
-    │   Local Training        │
-    │  (with optional attack) │
-    └────┬──────┬───────┬────┘
-         │      │       │
-    ┌────v──────v───────v────┐
-    │ Model Update Generation │
-    └────┬──────┬───────┬────┘
-         │      │       │
-    ┌────v──────v───────v────┐
-    │  Dilithium Signing      │
-    │  Kyber Encryption       │
-    └────┬──────┬───────┬────┘
-         │      │       │
-         └──────┼───────┘
-                │
-         ┌──────v──────────┐
-         │  Server-side    │
-         │ Verification    │
-         │ Decryption      │
-         └────────┬────────┘
-                  │
-         ┌────────v────────┐
-         │  Defense Layer  │
-         │ (FedAvg/Krum/   │
-         │  Manhattan)     │
-         └────────┬────────┘
-                  │
-         ┌────────v────────┐
-         │  Model Agg.     │
-         │  & Update       │
-         └────────┬────────┘
-                  │
-              Repeat
-
-
-## Extending the Framework
-
-### Adding a New Defense
-
-1. Create a defense class in `defenses.py`:
-```python
-class MyDefense:
-    def aggregate(self, updates, client_ids=None):
-        # Your defense logic
-        return aggregated_update, stats
-```
-
-2. Register in `create_defense()`:
-```python
-elif defense_name == 'mydefense':
-    return MyDefense()
-```
-
-3. Update `config.py`:
-```python
-DEFENSE_METHOD = 'mydefense'
-```
-
-### Adding a New Attack
-
-1. Create an attack class in `attacks.py`:
-```python
-class MyAttack:
-    def attack(self, update):
-        # Your attack logic
-        return poisoned_update
-```
-
-2. Integrate in `AttackManager`
-
-### Modifying the Model
-
-Edit `model.py` to change the CNN architecture:
-```python
-class CIFAR10CNN(nn.Module):
-    def __init__(self):
-        # Add/modify layers here
-        pass
-```
-
-## Performance Tips
-
-1. **GPU Acceleration**:
-   ```python
-   DEVICE = 'cuda'  # in config.py
-   ```
-
-2. **Reduce Data Size** (for testing):
-   ```python
-   NUM_ROUNDS = 5
-   NUM_CLIENTS = 2
-   ```
-
-3. **Disable PQC** (for faster runs):
-   ```python
-   PQC_ENABLED = False
-   ```
-
-4. **Use Lightweight Defense**:
-   ```python
-   DEFENSE_METHOD = 'fedavg'
-   ```
-
-## Troubleshooting
-
-### Issue: `ModuleNotFoundError: No module named 'oqs'`
-**Solution**: PQC is optional. Either:
-- Install liboqs: `pip install liboqs-python`
-- Or disable PQC: Set `PQC_ENABLED = False` in config.py
-
-### Issue: Out of Memory
-**Solution**:
-- Reduce `BATCH_SIZE`
-- Reduce `NUM_CLIENTS`
-- Set `DEVICE = 'cpu'`
-
-### Issue: CIFAR-10 dataset not downloading
-**Solution**:
-```bash
-mkdir -p ./data
-# Dataset will be auto-downloaded on first run
-```
-
-## References
-
-1. **Federated Learning**: McMahan et al., "Communication-Efficient Learning of Deep Networks from Decentralized Data", ICML 2017
-2. **Krum Defense**: Blanchard et al., "Machine Learning with Adversaries: Byzantine Tolerant Gradient Descent", NIPS 2017
-3. **Post-Quantum Cryptography**: NIST PQC Standardization
-4. **ML-KEM (Kyber)**: https://pq-crystals.org/kyber/
-5. **ML-DSA (Dilithium)**: https://pq-crystals.org/dilithium/
-
-## License
-
-This project is provided for educational and research purposes.
-
-## Citation
-
-If you use this framework, please cite:
-```bibtex
-@software{pqcfl2024,
-  title={Post-Quantum Secure Federated Learning Framework},
-  author={Your Name},
-  year={2024}
-}
-```
-
-## Contact
-
-For questions or issues, please reach out.
-"# Federated_LeraningFramework_withPQC" 
+---
+
+## Experiments Overview (50 Rounds, CIFAR-10 Non-IID $\alpha = 1.0$)
+
+| Exp | Scenario | Attack | PQC | Defense / Trust | Final Acc |
+|---|---|---|---|---|---|
+| **1** | Clean Baseline | None | ❌ | FedAvg | **86.50%** |
+| **2** | Byzantine + PQC | Model Poison (`-10x`) | ✅ | FedAvg | **10.00%** |
+| **3** | Byzantine + Krum | Model Poison (`-10x`) | ✅ | Multi-Krum (`m=5`) | **82.74%** |
+| **4** | Byzantine + Manhattan | Model Poison (`-10x`) | ✅ | Manhattan L1 | **10.00%** |
+| **5** | Byzantine + Cosine Trust | Model Poison (`-10x`) | ✅ | FedAvg + Cosine Trust | **84.13%** |
+| **6** | Byzantine + Loss Trust | Model Poison (`-10x`) | ✅ | FedAvg + Loss Trust | **83.93%** |
+| **7** | Data Poison + FedAvg | Label Flip (`50%`) | ✅ | FedAvg | **84.48%** |
+| **8** | Data Poison + Krum | Label Flip (`50%`) | ✅ | Multi-Krum (`m=5`) | **79.62%** |
+| **9** | Data Poison + Manhattan | Label Flip (`50%`) | ✅ | Manhattan L1 | **84.00%** |
+| **10** | Data Poison + Cosine Trust | Label Flip (`50%`) | ✅ | FedAvg + Cosine Trust | **78.04%** |
+| **11** | Data Poison + Loss Trust | Label Flip (`50%`) | ✅ | FedAvg + Loss Trust | **78.48%** |
+| **12** | Data Poison + Combined Trust | Label Flip (`50%`) | ✅ | FedAvg + Combined Trust | **78.61%** |
+| **13** | Data Poison + OptiGradTrust | Label Flip (`50%`) | ✅ | Sign Gate + Adaptive Alpha | **78.57%** |
+| **14** | **Data Poison + OptiGradTrust v4** | Label Flip (`50%`) | ✅ | **Sharpening + Self-Norm + Trust-Gated Trim** | **84.68%** |
+| **15** | **Multi-Seed Evaluation** | Clean / Byzantine / LabelFlip | ✅ | FedAvg vs OptiGradTrust v4 | `results/exp15_multiseed/` |

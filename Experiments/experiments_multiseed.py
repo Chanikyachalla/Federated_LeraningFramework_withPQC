@@ -41,10 +41,10 @@ import matplotlib.pyplot as plt
 from model import create_model
 from dataset import CIFAR10Dataset
 from federated_learning import FLClient, FLServer, FederatedLearner
-from attacks import AttackManager, ModelPoisoningAttack, DataPoisoningAttack
-from checkpoint import CheckpointManager
+from Experiments.attacks import AttackManager, ModelPoisoningAttack, DataPoisoningAttack
+from checkpoints.checkpoint import CheckpointManager
 import config as _cfg
-import trust as _trust
+import Experiments.OptiGradeTrust as _trust
 
 _NUM_CLIENTS     = 10
 _NUM_BYZANTINE   = 3

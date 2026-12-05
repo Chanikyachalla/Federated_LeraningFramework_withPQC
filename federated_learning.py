@@ -21,12 +21,12 @@ import numpy as np
 import time
 from typing import List, Dict, Tuple, Optional
 from model import create_model, CIFAR10CNN
-from defenses import create_defense
-from pqc import (PostQuantumCrypto, serialize_update, deserialize_update,
+from Experiments.defenses import create_defense
+from Experiments.pqc import (PostQuantumCrypto, serialize_update, deserialize_update,
                   EncryptedUpdate, encrypt_update, decrypt_update,
                   serialize_state_dict, deserialize_state_dict)
-from attacks import AttackManager
-from trust import TrustManager, class_wise_loss
+from Experiments.attacks import AttackManager
+from Experiments.OptiGradeTrust import TrustManager, class_wise_loss
 from config import *
 import config as _cfg
 

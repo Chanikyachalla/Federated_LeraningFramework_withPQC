@@ -26,8 +26,8 @@ from config import (
     NUM_ROUNDS, RESULTS_DIR, LOG_DIR
 )
 
-# ─── Absolute paths anchored to this source file ────────────────────────────
-_PROJECT_ROOT = Path(__file__).parent
+# ─── Absolute paths anchored to repository root ─────────────────────────────
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _CKPT_ROOT    = _PROJECT_ROOT / CHECKPOINT_DIR
 _RESULTS_ROOT = _PROJECT_ROOT / RESULTS_DIR
 _LOG_ROOT     = _PROJECT_ROOT / LOG_DIR

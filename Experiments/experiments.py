@@ -11,9 +11,9 @@ from typing import Dict
 from model import create_model
 from dataset import get_cifar10_dataset
 from federated_learning import FLClient, FLServer, FederatedLearner
-from attacks import AttackManager
-from metrics import MetricsTracker, ComparisonAnalyzer
-from checkpoint import CheckpointManager
+from Experiments.attacks import AttackManager
+from Experiments.metrics import MetricsTracker, ComparisonAnalyzer
+from checkpoints.checkpoint import CheckpointManager
 from config import *
 
 

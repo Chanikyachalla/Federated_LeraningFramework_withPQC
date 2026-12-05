@@ -13,8 +13,8 @@ from typing import Dict, List
 from pathlib import Path
 from config import *
 
-# Resolve paths relative to this file so they work regardless of CWD
-_PROJECT_ROOT = Path(__file__).parent
+# Resolve paths relative to repository root so they work regardless of CWD
+_PROJECT_ROOT = Path(__file__).resolve().parent.parent
 _RESULTS_DIR  = _PROJECT_ROOT / RESULTS_DIR
 _LOG_DIR      = _PROJECT_ROOT / LOG_DIR
 

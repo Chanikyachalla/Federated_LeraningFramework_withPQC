@@ -10,14 +10,14 @@ Usage:
 import argparse
 from pathlib import Path
 
-from experiments import (
+from Experiments.experiments import (
     run_experiment_1,  run_experiment_2,  run_experiment_3,
     run_experiment_4,  run_experiment_5,  run_experiment_6,
     run_experiment_7,  run_experiment_8,  run_experiment_9,
     run_experiment_10, run_experiment_11, run_experiment_12,
     run_experiment_13, run_experiment_14, run_all_experiments
 )
-from experiments_multiseed import run_experiment_15
+from Experiments.experiments_multiseed import run_experiment_15
 
 
 def main():
